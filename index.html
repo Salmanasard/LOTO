@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>LOTO & EUROMILLIONS V1.1</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;font:16px system-ui} body{margin:0;background:#111;color:#eee} main{display:grid;height:100dvh;grid-template-rows:repeat(2,minmax(0,1fr))} section{padding:10px;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:5px;overflow:auto;min-height:0;background:#192b43} section+section{background:#302b20} h2,p{margin:0} h2{font-size:clamp(18px,3vh,30px)} button,select,input{font:inherit;border:1px solid #77808c;border-radius:8px;padding:7px;background:#ffffff12;color:inherit} option{background:#222} button{cursor:pointer} .balls{display:flex;gap:5px;justify-content:center} .ball{display:grid;place-items:center;width:clamp(27px,4.5vh,48px);aspect-ratio:1;border-radius:50%;background:#2863a5;font-weight:bold} .extra{background:#a53535}.euro .extra{background:#99731b}.hit{outline:3px solid #75e4a4;outline-offset:-2px}.actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center} small{font-size:11px;text-align:center} output{font-weight:bold;text-align:center} a{color:#c2d9ff} dialog{max-width:95vw;border:1px solid #777;border-radius:12px;background:#222;color:#eee} .pick{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;margin:10px 0}.pick button{padding:5px;min-width:0}.pick .on{background:#2863a5}.pick.extraPick .on{background:#99731b}@media(min-width:768px){main{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:1fr}section{justify-content:center;gap:22px}}
+</style>
+</head>
+<body><main id="main"></main><dialog id="dlg"></dialog>
+<script>
+const games=[{id:'loto',name:'LOTO',max:49,bonus:10,count:1,path:'loto'},{id:'euro',name:'EUROMILLIONS',max:50,bonus:12,count:2,path:'euromillions-my-million'}];
+const states={}; const $=id=>document.getElementById(id); const fmt=d=>d.split('-').reverse().join('/');
+function saved(g){try{return JSON.parse(localStorage.getItem('grille-'+g.id))}catch{return null}}
+function balls(g,a,b,draw){return [...a,...b].map((n,i)=>`<span class="ball ${i>=5?'extra':''} ${draw&&(i<5?draw.n:draw.b).includes(n)?'hit':''}">${n}</span>`).join('')}
+function rank(g,n,b){if(g.id==='euro')return ['5,2','5,1','5,0','4,2','4,1','3,2','4,0','2,2','3,1','3,0','1,2','2,1','2,0'].indexOf(`${n},${b}`)+1;return ['5,1','5,0','4,1','4,0','3,1','3,0','2,1','2,0'].includes(`${n},${b}`)?['5,1','5,0','4,1','4,0','3,1','3,0','2,1','2,0'].indexOf(`${n},${b}`)+1:b?9:0}
+function show(g){const s=states[g.id],d=s.rows.find(r=>r.date===$(g.id+'date').value),v=saved(g);$(g.id+'draw').innerHTML=d?balls(g,d.n,d.b):'Aucun tirage chargé';$(g.id+'grid').innerHTML=v?balls(g,v.n,v.b,d):'Grille non enregistrée';$(g.id+'out').textContent='';}
+function estimate(g,v){const d=states[g.id].rows.find(r=>r.date===$(g.id+'date').value);if(!d||!v){$(g.id+'out').textContent='Tirage ou grille manquant';return}const n=v.n.filter(x=>d.n.includes(x)).length,b=v.b.filter(x=>d.b.includes(x)).length,r=rank(g,n,b);const amount=d.gains?.[r];$(g.id+'out').textContent=`${n}/5 + ${b}/${g.count} — ${!r?'0 €':amount>0?Number(amount).toLocaleString('fr-FR',{style:'currency',currency:'EUR'}):'Rang '+r+' : montant à vérifier sur FDJ'}`;$(g.id+'grid').innerHTML=balls(g,v.n,v.b,d)}
+function edit(g,permanent){const old=permanent?saved(g):null;let n=[...(old?.n||[])],b=[...(old?.b||[])];const dlg=$('dlg');function render(){dlg.innerHTML=`<h2>${permanent?'Ma grille':'Grille provisoire'} — ${g.name}</h2><p>Numéros (${n.length}/5)</p><div class="pick">${Array.from({length:g.max},(_,i)=>`<button data-n="${i+1}" class="${n.includes(i+1)?'on':''}">${i+1}</button>`).join('')}</div><p>${g.count===1?'Chance':'Étoiles'}</p><div class="pick extraPick">${Array.from({length:g.bonus},(_,i)=>`<button data-b="${i+1}" class="${b.includes(i+1)?'on':''}">${i+1}</button>`).join('')}</div><div class="actions"><button id="cancel">Annuler</button><button id="ok" ${n.length!==5||b.length!==g.count?'disabled':''}>${permanent?'Enregistrer':'Estimer'}</button></div>`;dlg.querySelectorAll('[data-n],[data-b]').forEach(el=>el.onclick=()=>{const extra=el.hasAttribute('data-b'),a=extra?b:n,x=Number(extra?el.dataset.b:el.dataset.n),max=extra?g.count:5;if(a.includes(x))a.splice(a.indexOf(x),1);else if(a.length<max)a.push(x);render()});$('cancel').onclick=()=>dlg.close();$('ok').onclick=()=>{const v={n:n.sort((a,b)=>a-b),b:b.sort((a,b)=>a-b)};if(permanent){try{localStorage.setItem('grille-'+g.id,JSON.stringify(v))}catch{alert('Stockage local indisponible');return}show(g)}else estimate(g,v);dlg.close()}}render();dlg.showModal()}
+function parseCSV(text,g){const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/),split=l=>l.split(';').map(x=>x.replace(/^"|"$/g,'').trim()),head=split(lines.shift()).map(x=>x.toLowerCase()),idx=k=>head.indexOf(k);const rows=[];for(const line of lines){const a=split(line),get=k=>a[idx(k)],raw=get('date_de_tirage');if(!raw)continue;const date=raw.includes('/')?raw.split('/').reverse().join('-'):raw;const n=Array.from({length:5},(_,i)=>Number(get('boule_'+(i+1)))),b=g.count===1?[Number(get('numero_chance'))]:[Number(get('etoile_1')),Number(get('etoile_2'))];if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||n.some(x=>!x||x>g.max)||b.some(x=>!x||x>g.bonus))continue;const gains={};for(let r=1;r<=13;r++){const key=head.find(k=>new RegExp('^rapport_du_rang_'+r+'(?:_|$)').test(k));if(key){const x=Number(get(key).replace(/\s/g,'').replace(',','.'));if(Number.isFinite(x))gains[r]=x}}rows.push({date,n,b,gains})}return rows}
+function load(g,rows){const cutoff=new Date();cutoff.setDate(cutoff.getDate()-60);const min=cutoff.toLocaleDateString('sv-SE');states[g.id].rows=rows.filter(r=>r.date>=min).sort((a,b)=>b.date.localeCompare(a.date));$(g.id+'date').replaceChildren(...states[g.id].rows.map(r=>new Option(fmt(r.date),r.date)));$(g.id+'status').textContent=states[g.id].rows.length?'Dernier fichier chargé : '+fmt(states[g.id].rows[0].date):'Aucun tirage dans les 60 derniers jours';show(g)}
+for(const g of games){states[g.id]={rows:[]};const sec=document.createElement('section');sec.className=g.id;sec.innerHTML=`<div class="actions"><h2>${g.name}</h2><button id="${g.id}settings" aria-label="Modifier ma grille">⚙</button></div><select id="${g.id}date" aria-label="Date du tirage"></select><div class="balls" id="${g.id}draw"></div><small>Ma grille / grille simulée</small><div class="balls" id="${g.id}grid"></div><div class="actions"><button id="${g.id}estimate">Estimer ma grille</button><button id="${g.id}other">Autre grille</button></div><output id="${g.id}out"></output><small id="${g.id}status">Chargement automatique…</small><small><a href="https://www.fdj.fr/jeux-de-tirage/${g.path}/historique" target="_blank" rel="noopener">Archives FDJ</a> · <a href="https://juhuj.com/donnees/" target="_blank" rel="noopener">Source</a> · <button id="${g.id}refresh">↻</button> · <a href="https://www.fdj.fr/jeux-de-tirage/${g.path}/resultats" target="_blank" rel="noopener">Résultats récents</a> · <label style="cursor:pointer;text-decoration:underline">Importer CSV<input hidden type="file" accept=".csv" id="${g.id}file"></label></small>`;$('main').append(sec);$(g.id+'date').onchange=()=>show(g);$(g.id+'settings').onclick=()=>edit(g,true);$(g.id+'other').onclick=()=>edit(g,false);$(g.id+'estimate').onclick=()=>estimate(g,saved(g));$(g.id+'file').onchange=async e=>{try{const file=e.target.files[0];if(file)load(g,parseCSV(await file.text(),g))}catch{$(g.id+'status').textContent='Erreur de lecture du CSV'}};$(g.id+'refresh').onclick=()=>refresh(g);show(g)}
+ 
+const base='https://juhuj.com/';
+async function request(path,json=false){
+    const response=await fetch(base+path,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+    if(!response.ok)throw Error('HTTP '+response.status);
+    return json?response.json():response.text();
+}
+function records(text){
+    const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/);
+    const sep=lines[0].includes(';')?';':',';
+    const split=line=>{let a=[],v='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'){if(q&&line[i+1]==='"'){v+='"';i++;}else q=!q;}else if(c===sep&&!q){a.push(v.trim());v='';}else v+=c;}a.push(v.trim());return a;};
+    const keys=split(lines.shift()).map(x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,''));
+    return {keys,rows:lines.filter(Boolean).map(l=>Object.fromEntries(split(l).map((v,i)=>[keys[i],v])))};
+}
+function field(r,...keys){return keys.map(k=>r[k]).find(v=>v!==undefined&&v!=='');}
+function dateOf(r){const d=field(r,'date','date_de_tirage','date_tirage','draw_date','jour');return d?.includes('/')?d.split('/').reverse().join('-'):d?.slice(0,10);}
+function valid(g,r){return /^\d{4}-\d{2}-\d{2}$/.test(r.date)&&r.n.length===5&&new Set(r.n).size===5&&r.n.every(x=>Number.isInteger(x)&&x>=1&&x<=g.max)&&r.b.length===g.count&&new Set(r.b).size===g.count&&r.b.every(x=>Number.isInteger(x)&&x>=1&&x<=g.bonus);}
+function sourceDraws(g,text){
+    const {keys,rows}=records(text);
+    const out=rows.map(r=>({date:dateOf(r),n:Array.from({length:5},(_,i)=>Number(field(r,...['boule_','boule','numero_','numero','n','n_','b','b_','num','num_','ball_','ball'].map(k=>k+(i+1))))),b:g.count===1?[Number(field(r,'chance','numero_chance','n_chance','bonus','extra','extra_1','c'))]:[1,2].map(i=>Number(field(r,...['etoile_','etoile','e','e_','star_','star','extra_','extra'].map(k=>k+i)))),gains:{}})).filter(r=>valid(g,r));
+    if(!out.length)throw Error('Colonnes tirages non reconnues : '+keys.join(', '));
+    return out;
+}
+function sourceGains(text,rows){
+    const data=records(text), map=new Map(rows.map(r=>[r.date,r]));let count=0;
+    for(const r of data.rows){const d=map.get(dateOf(r));if(!d)continue;const rank=Number(field(r,'rang','rank','numero_rang','rang_numero'));const raw=field(r,'rapport','gain','montant','rapport_eur','gain_eur','montant_eur','rapport_du_rang','rapport_unitaire','gain_unitaire','rapport_euros','gain_euros');if(!raw||!Number.isInteger(rank)||rank<1||rank>13)continue;const amount=Number(raw.replace(/[\s€]/g,'').replace(',','.'));if(Number.isFinite(amount)&&amount>0){d.gains[rank]=amount;count++;}}
+    if(!count)throw Error('Rapports non reconnus : '+data.keys.join(', '));return count;
+}
+let latest;
+function getLatest(){if(!latest)latest=request('api/derniers-tirages.json',true).finally(()=>{latest=null});return latest;}
+async function refresh(g){
+    const status=$(g.id+'status'), key=g.id==='euro'?'euromillions':'loto';status.textContent='Chargement…';$(g.id+'refresh').disabled=true;
+    const errors=[];let rows=[];
+    try{const results=await Promise.allSettled([request('donnees/'+key+'-tirages.csv'),request('donnees/'+key+'-rangs.csv'),getLatest()]);
+        if(results[0].status==='fulfilled'){try{rows=sourceDraws(g,results[0].value)}catch(e){errors.push(e.message)}}else errors.push('Historique : '+results[0].reason.message);
+        if(results[2].status==='fulfilled'){const x=results[2].value.games?.[key];if(x){const r={date:x.date,n:x.balls,b:x.extras,gains:{}};if(valid(g,r)&&!rows.some(d=>d.date===r.date))rows.push(r);}}else{errors.push('API : '+results[2].reason.message);latest=null;}
+        if(results[1].status==='fulfilled'){try{sourceGains(results[1].value,rows)}catch(e){errors.push(e.message)}}else errors.push('Rapports : '+results[1].reason.message);
+        if(rows.length)load(g,rows);
+        const current=states[g.id].rows;status.textContent=current.length?current.length+' tirages · '+fmt(current[0].date)+(errors.length?' · données partielles':' · rapports chargés'):'Aucun tirage récupéré';
+        status.title=errors.join(' | ');if(errors.length){const b=document.createElement('button');b.textContent='Diagnostic';b.onclick=()=>alert(errors.join('\n'));status.append(' ',b);}
+    }catch(e){status.textContent='Erreur : '+e.message;}finally{$(g.id+'refresh').disabled=false;}
+}
+for(const g of games)refresh(g);
+</script></body></html>
